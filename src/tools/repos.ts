@@ -107,7 +107,7 @@ function configureRepoTools(
       pullRequestId: z.number().describe("The ID of the pull request to be published."),
       status: z.enum(["active", "abandoned"]).describe("The new status of the pull request. Can be 'active' or 'abandoned'."),
     },
-    async ({ repositoryId, pullRequestId }) => {
+    async ({ repositoryId, pullRequestId, status }) => {
       const connection = await connectionProvider();
       const gitApi = await connection.getGitApi();
       const statusValue = status === "active" ? 3 : 2;
@@ -190,7 +190,10 @@ function configureRepoTools(
           tokenProvider,
           connectionProvider
         );
-        const userId = data.authenticatedUser.id;
+        const userId = data.authenticatedUser?.id;
+        if (!userId) {
+          throw new Error("Unable to resolve authenticated user ID for pull request filtering.");
+        }
         if (created_by_me) {
           searchCriteria.creatorId = userId;
         }
@@ -253,7 +256,10 @@ function configureRepoTools(
           tokenProvider,
           connectionProvider
         );
-        const userId = data.authenticatedUser.id;
+        const userId = data.authenticatedUser?.id;
+        if (!userId) {
+          throw new Error("Unable to resolve authenticated user ID for pull request filtering.");
+        }
         if (created_by_me) {
           gitPullRequestSearchCriteria.creatorId = userId;
         }
