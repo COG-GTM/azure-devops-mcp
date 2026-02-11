@@ -1,7 +1,7 @@
 import { AccessToken } from "@azure/identity";
 import { describe, expect, it } from "@jest/globals";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { configureWorkItemTools } from "../../../src/tools/workitems";
+import { configureWorkItemTools, getParentId, formatWorkItem } from "../../../src/tools/workitems";
 import { WebApi } from "azure-devops-node-api";
 import { _mockBacklogs, _mockQuery, _mockQueryResults, _mockWorkItem, _mockWorkItemComment, _mockWorkItemComments, _mockWorkItems, _mockWorkItemsForIteration, _mockWorkItemType } from "../../mocks/work-items";
 
@@ -913,4 +913,163 @@ describe("configureWorkItemTools", () => {
     });
   });
 
+  describe("getWorkItemsBatch error handling", () => {
+    it("should return error content when getWorkItemsBatch throws", async () => {
+      configureWorkItemTools(server, tokenProvider, connectionProvider);
+
+      const call = (server.tool as jest.Mock).mock.calls.find(
+        ([toolName]) => toolName === "wit_get_work_items_batch_by_ids"
+      );
+      if (!call) throw new Error("wit_get_work_items_batch_by_ids tool not registered");
+      const [, , , handler] = call;
+
+      (mockWorkItemTrackingApi.getWorkItemsBatch as jest.Mock).mockRejectedValue(
+        new Error("API failure")
+      );
+
+      const params = { ids: [1234, 1235], project: "Contoso" };
+      const result = await handler(params);
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("API failure");
+    });
+  });
+
+});
+
+describe("getParentId", () => {
+  it("should return parent ID when parent relation exists", () => {
+    const relations = [
+      {
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+        url: "https://dev.azure.com/org/_apis/wit/workItems/42",
+      },
+    ];
+    expect(getParentId(relations)).toBe(42);
+  });
+
+  it("should return undefined when relations array is undefined", () => {
+    expect(getParentId(undefined)).toBeUndefined();
+  });
+
+  it("should return undefined when relations array is empty", () => {
+    expect(getParentId([])).toBeUndefined();
+  });
+
+  it("should return undefined when no parent relation exists", () => {
+    const relations = [
+      {
+        rel: "System.LinkTypes.Hierarchy-Forward",
+        url: "https://dev.azure.com/org/_apis/wit/workItems/10",
+      },
+      {
+        rel: "System.LinkTypes.Related",
+        url: "https://dev.azure.com/org/_apis/wit/workItems/11",
+      },
+    ];
+    expect(getParentId(relations)).toBeUndefined();
+  });
+
+  it("should return undefined when parent relation has no url", () => {
+    const relations = [
+      {
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+      },
+    ];
+    expect(getParentId(relations)).toBeUndefined();
+  });
+
+  it("should return undefined for malformed URL with no trailing number", () => {
+    const relations = [
+      {
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+        url: "https://dev.azure.com/org/_apis/wit/workItems/",
+      },
+    ];
+    expect(getParentId(relations)).toBeUndefined();
+  });
+
+  it("should return undefined for URL with non-numeric trailing segment", () => {
+    const relations = [
+      {
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+        url: "https://dev.azure.com/org/_apis/wit/workItems/abc",
+      },
+    ];
+    expect(getParentId(relations)).toBeUndefined();
+  });
+});
+
+describe("formatWorkItem", () => {
+  it("should format a work item with relations-based parent ID", () => {
+    const workItem = {
+      id: 100,
+      fields: {
+        "System.WorkItemType": "Task",
+        "System.Title": "Test task",
+        "System.State": "Active",
+        "System.Tags": "tag1; tag2",
+      },
+      relations: [
+        {
+          rel: "System.LinkTypes.Hierarchy-Reverse",
+          url: "https://dev.azure.com/org/_apis/wit/workItems/50",
+        },
+      ],
+      url: "https://dev.azure.com/org/_apis/wit/workItems/100",
+    };
+    const result = formatWorkItem(workItem);
+    expect(result.id).toBe(100);
+    expect(result.parentId).toBe(50);
+    expect(result.type).toBe("Task");
+    expect(result.title).toBe("Test task");
+    expect(result.state).toBe("Active");
+    expect(result.tags).toBe("tag1; tag2");
+  });
+
+  it("should fall back to System.Parent field when no relations", () => {
+    const workItem = {
+      id: 200,
+      fields: {
+        "System.WorkItemType": "Bug",
+        "System.Title": "Bug title",
+        "System.State": "New",
+        "System.Parent": 99,
+      },
+      url: "https://dev.azure.com/org/_apis/wit/workItems/200",
+    };
+    const result = formatWorkItem(workItem);
+    expect(result.id).toBe(200);
+    expect(result.parentId).toBe(99);
+  });
+
+  it("should return undefined parentId when no parent exists", () => {
+    const workItem = {
+      id: 300,
+      fields: {
+        "System.WorkItemType": "Task",
+        "System.Title": "Orphan task",
+        "System.State": "New",
+      },
+      relations: [
+        {
+          rel: "System.LinkTypes.Related",
+          url: "https://dev.azure.com/org/_apis/wit/workItems/301",
+        },
+      ],
+      url: "https://dev.azure.com/org/_apis/wit/workItems/300",
+    };
+    const result = formatWorkItem(workItem);
+    expect(result.id).toBe(300);
+    expect(result.parentId).toBeUndefined();
+  });
+
+  it("should handle work item with no fields or relations", () => {
+    const workItem = { id: 400 };
+    const result = formatWorkItem(workItem);
+    expect(result.id).toBe(400);
+    expect(result.parentId).toBeUndefined();
+    expect(result.type).toBeUndefined();
+    expect(result.title).toBeUndefined();
+  });
 });
