@@ -31,11 +31,15 @@ async function getAzureDevOpsToken(): Promise<AccessToken> {
 async function getAzureDevOpsClient() : Promise<azdev.WebApi> {
   const token = await getAzureDevOpsToken();
   const authHandler = azdev.getBearerHandler(token.token);
-  const connection = new azdev.WebApi(orgUrl, authHandler, undefined, {
-    productName: "AzureDevOps.MCP",
-    productVersion: packageVersion,
-    userAgent: userAgent
-  });
+    const connection = new azdev.WebApi(orgUrl, authHandler, {
+      socketTimeout: 30000,
+      allowRetries: true,
+      maxRetries: 2
+    }, {
+      productName: "AzureDevOps.MCP",
+      productVersion: packageVersion,
+      userAgent: userAgent
+    });
   return connection;
 }
 
