@@ -4,8 +4,7 @@
 import { AccessToken } from "@azure/identity";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebApi } from "azure-devops-node-api";
-import { WorkItemExpand } from "azure-devops-node-api/interfaces/WorkItemTrackingInterfaces.js";
-import { QueryExpand } from "azure-devops-node-api/interfaces/WorkItemTrackingInterfaces.js";
+import { WorkItemExpand, QueryExpand, WorkItem } from "azure-devops-node-api/interfaces/WorkItemTrackingInterfaces.js";
 import { z } from "zod";
 import { batchApiVersion, userAgent } from "../utils.js";
 
@@ -53,6 +52,30 @@ function getLinkTypeFromName(name: string) {
     default:
       throw new Error(`Unknown link type: ${name}`);
   }
+}
+
+function getParentId(workItem: WorkItem): number | null {
+  if (!workItem.relations || !Array.isArray(workItem.relations)) {
+    return null;
+  }
+  const parentRelation = workItem.relations.find(
+    (r) => r.rel === "System.LinkTypes.Hierarchy-Reverse"
+  );
+  if (!parentRelation || !parentRelation.url) {
+    return null;
+  }
+  const segments = parentRelation.url.split("/");
+  const idStr = segments[segments.length - 1];
+  const id = parseInt(idStr, 10);
+  return isNaN(id) ? null : id;
+}
+
+function formatWorkItem(workItem: WorkItem): Record<string, unknown> {
+  const parentId = getParentId(workItem);
+  return {
+    ...workItem,
+    parentId: parentId,
+  };
 }
 
 function configureWorkItemTools(
@@ -141,10 +164,25 @@ function configureWorkItemTools(
       const connection = await connectionProvider();
       const workItemApi = await connection.getWorkItemTrackingApi();
       const fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"];
-      const workitems = await workItemApi.getWorkItemsBatch({ids, fields}, project);
+      const workitems = await workItemApi.getWorkItemsBatch(
+        { ids, fields, $expand: WorkItemExpand.Relations },
+        project
+      );
+
+      const formatted = (workitems ?? []).map((wi: WorkItem) => {
+        try {
+          return formatWorkItem(wi);
+        } catch (err) {
+          const workItemId = wi?.id ?? "unknown";
+          console.error(
+            `[workitems] Error formatting work item | id=${workItemId}, error=${err instanceof Error ? err.message : String(err)}`
+          );
+          return { ...wi, parentId: null };
+        }
+      });
 
       return {
-        content: [{ type: "text", text: JSON.stringify(workitems, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify(formatted, null, 2) }],
       };
     }
   );
@@ -755,4 +793,4 @@ function configureWorkItemTools(
   );
 }
 
-export { WORKITEM_TOOLS, configureWorkItemTools };
+export { WORKITEM_TOOLS, configureWorkItemTools, getParentId, formatWorkItem };
