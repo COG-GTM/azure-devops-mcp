@@ -25,6 +25,11 @@ async function getAzureDevOpsToken(): Promise<AccessToken> {
   process.env.AZURE_TOKEN_CREDENTIALS = "dev";
   const credential = new DefaultAzureCredential(); // CodeQL [SM05138] resolved by explicitly setting AZURE_TOKEN_CREDENTIALS
   const token = await credential.getToken("499b84ac-1321-427f-aa17-267ca6975798/.default");
+  if (!token) {
+    throw new Error(
+      "Failed to acquire Azure DevOps token. Ensure you are logged in via 'az login' and have access to the Azure DevOps scope."
+    );
+  }
   return token;
 }
 
