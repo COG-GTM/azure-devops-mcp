@@ -55,6 +55,42 @@ function getLinkTypeFromName(name: string) {
   }
 }
 
+interface WorkItemLike {
+  id?: number;
+  fields?: Record<string, unknown>;
+  relations?: { rel?: string; url?: string; attributes?: Record<string, unknown> }[];
+  url?: string;
+  rev?: number;
+  _links?: Record<string, unknown>;
+}
+
+function getParentId(workItem: WorkItemLike): number | null {
+  if (!workItem.relations || !Array.isArray(workItem.relations)) {
+    return null;
+  }
+  const parentRelation = workItem.relations.find(
+    (r) => r.rel === "System.LinkTypes.Hierarchy-Reverse"
+  );
+  if (!parentRelation || !parentRelation.url) {
+    return null;
+  }
+  const segments = parentRelation.url.split("/");
+  const idStr = segments[segments.length - 1];
+  const id = parseInt(idStr, 10);
+  return isNaN(id) ? null : id;
+}
+
+function formatWorkItem(workItem: WorkItemLike): Record<string, unknown> {
+  const parentId = getParentId(workItem);
+  return {
+    id: workItem.id,
+    rev: workItem.rev,
+    fields: workItem.fields,
+    parentId,
+    url: workItem.url,
+  };
+}
+
 function configureWorkItemTools(
   server: McpServer,
   tokenProvider: () => Promise<AccessToken>,
@@ -143,8 +179,12 @@ function configureWorkItemTools(
       const fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"];
       const workitems = await workItemApi.getWorkItemsBatch({ids, fields}, project);
 
+      const formatted = Array.isArray(workitems)
+        ? workitems.map((wi: WorkItemLike) => formatWorkItem(wi))
+        : workitems;
+
       return {
-        content: [{ type: "text", text: JSON.stringify(workitems, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify(formatted, null, 2) }],
       };
     }
   );
@@ -755,4 +795,4 @@ function configureWorkItemTools(
   );
 }
 
-export { WORKITEM_TOOLS, configureWorkItemTools };
+export { WORKITEM_TOOLS, configureWorkItemTools, getParentId, formatWorkItem };
