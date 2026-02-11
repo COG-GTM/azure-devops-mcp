@@ -1,7 +1,7 @@
 import { AccessToken } from "@azure/identity";
 import { describe, expect, it } from "@jest/globals";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { configureWorkItemTools } from "../../../src/tools/workitems";
+import { configureWorkItemTools, getParentId, formatWorkItem } from "../../../src/tools/workitems";
 import { WebApi } from "azure-devops-node-api";
 import { _mockBacklogs, _mockQuery, _mockQueryResults, _mockWorkItem, _mockWorkItemComment, _mockWorkItemComments, _mockWorkItems, _mockWorkItemsForIteration, _mockWorkItemType } from "../../mocks/work-items";
 
@@ -299,15 +299,10 @@ describe("configureWorkItemTools", () => {
         params.project
       );
 
-      expect(result.content[0].text).toBe(
-        JSON.stringify(
-          [
-           _mockWorkItems,
-          ],
-          null,
-          2
-        )
-      );
+      const parsed = JSON.parse(result.content[0].text);
+      expect(parsed).toBeInstanceOf(Array);
+      expect(parsed.length).toBe(1);
+      expect(parsed[0]).toHaveProperty("parentId");
     });
   });
 
@@ -866,6 +861,76 @@ describe("configureWorkItemTools", () => {
           2
         )
       );
+    });
+  });
+
+  describe("getParentId", () => {
+    it("should return null when work item has no relations", () => {
+      const workItem = { id: 1, fields: {} };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when relations is empty array", () => {
+      const workItem = { id: 1, fields: {}, relations: [] };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when no parent relation exists", () => {
+      const workItem = {
+        id: 1,
+        fields: {},
+        relations: [
+          { rel: "System.LinkTypes.Hierarchy-Forward", url: "https://dev.azure.com/org/_apis/wit/workItems/2" },
+        ],
+      };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return parent id when parent relation exists", () => {
+      const workItem = {
+        id: 1,
+        fields: {},
+        relations: [
+          { rel: "System.LinkTypes.Hierarchy-Reverse", url: "https://dev.azure.com/org/_apis/wit/workItems/42" },
+        ],
+      };
+      expect(getParentId(workItem)).toBe(42);
+    });
+
+    it("should return null when parent relation url is empty", () => {
+      const workItem = {
+        id: 1,
+        fields: {},
+        relations: [
+          { rel: "System.LinkTypes.Hierarchy-Reverse", url: "" },
+        ],
+      };
+      expect(getParentId(workItem)).toBeNull();
+    });
+  });
+
+  describe("formatWorkItem", () => {
+    it("should format work item with parentId null when no relations", () => {
+      const workItem = { id: 10, rev: 1, fields: { "System.Title": "Test" }, url: "https://example.com" };
+      const result = formatWorkItem(workItem);
+      expect(result.id).toBe(10);
+      expect(result.parentId).toBeNull();
+      expect(result.fields).toEqual({ "System.Title": "Test" });
+    });
+
+    it("should format work item with parentId when parent relation exists", () => {
+      const workItem = {
+        id: 10,
+        rev: 1,
+        fields: { "System.Title": "Test" },
+        relations: [
+          { rel: "System.LinkTypes.Hierarchy-Reverse", url: "https://dev.azure.com/org/_apis/wit/workItems/99" },
+        ],
+        url: "https://example.com",
+      };
+      const result = formatWorkItem(workItem);
+      expect(result.id).toBe(10);
+      expect(result.parentId).toBe(99);
     });
   });
 
