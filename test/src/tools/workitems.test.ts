@@ -1,7 +1,7 @@
 import { AccessToken } from "@azure/identity";
 import { describe, expect, it } from "@jest/globals";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { configureWorkItemTools } from "../../../src/tools/workitems";
+import { configureWorkItemTools, getParentId, formatWorkItem } from "../../../src/tools/workitems";
 import { WebApi } from "azure-devops-node-api";
 import { _mockBacklogs, _mockQuery, _mockQueryResults, _mockWorkItem, _mockWorkItemComment, _mockWorkItemComments, _mockWorkItems, _mockWorkItemsForIteration, _mockWorkItemType } from "../../mocks/work-items";
 
@@ -294,20 +294,15 @@ describe("configureWorkItemTools", () => {
       expect(mockWorkItemTrackingApi.getWorkItemsBatch).toHaveBeenCalledWith(
         { 
           ids: params.ids, 
-          fields: ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"] 
+          fields: ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"],
+          $expand: 1
         },
         params.project
       );
 
-      expect(result.content[0].text).toBe(
-        JSON.stringify(
-          [
-           _mockWorkItems,
-          ],
-          null,
-          2
-        )
-      );
+      const parsed = JSON.parse(result.content[0].text);
+      expect(parsed).toHaveLength(1);
+      expect(parsed[0].parentId).toBeNull();
     });
   });
 
@@ -866,6 +861,157 @@ describe("configureWorkItemTools", () => {
           2
         )
       );
+    });
+  });
+
+  describe("getParentId", () => {
+    it("should return parent ID when parent relation exists", () => {
+      const workItem = {
+        id: 1236,
+        relations: [
+          {
+            rel: "System.LinkTypes.Hierarchy-Reverse",
+            url: "https://dev.azure.com/org/_apis/wit/workItems/1000",
+          },
+        ],
+      };
+      expect(getParentId(workItem)).toBe(1000);
+    });
+
+    it("should return null when work item has no relations", () => {
+      const workItem = { id: 1236 };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when relations array is empty", () => {
+      const workItem = { id: 1236, relations: [] };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when relations is undefined", () => {
+      const workItem = { id: 1236, relations: undefined };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when no parent relation exists among other relations", () => {
+      const workItem = {
+        id: 1236,
+        relations: [
+          {
+            rel: "System.LinkTypes.Hierarchy-Forward",
+            url: "https://dev.azure.com/org/_apis/wit/workItems/2000",
+          },
+          {
+            rel: "System.LinkTypes.Related",
+            url: "https://dev.azure.com/org/_apis/wit/workItems/3000",
+          },
+        ],
+      };
+      expect(getParentId(workItem)).toBeNull();
+    });
+
+    it("should return null when parent relation has no url", () => {
+      const workItem = {
+        id: 1236,
+        relations: [
+          {
+            rel: "System.LinkTypes.Hierarchy-Reverse",
+            url: "",
+          },
+        ],
+      };
+      expect(getParentId(workItem)).toBeNull();
+    });
+  });
+
+  describe("formatWorkItem", () => {
+    it("should include parentId when parent relation exists", () => {
+      const workItem = {
+        id: 1236,
+        fields: { "System.Title": "Test" },
+        relations: [
+          {
+            rel: "System.LinkTypes.Hierarchy-Reverse",
+            url: "https://dev.azure.com/org/_apis/wit/workItems/1000",
+          },
+        ],
+      };
+      const result = formatWorkItem(workItem);
+      expect(result.parentId).toBe(1000);
+      expect(result.id).toBe(1236);
+    });
+
+    it("should set parentId to null when no parent exists", () => {
+      const workItem = {
+        id: 1236,
+        fields: { "System.Title": "Test" },
+      };
+      const result = formatWorkItem(workItem);
+      expect(result.parentId).toBeNull();
+      expect(result.id).toBe(1236);
+    });
+  });
+
+  describe("getWorkItemsBatch tool with relations", () => {
+    it("should safely handle work items with and without parent relations", async () => {
+      configureWorkItemTools(server, tokenProvider, connectionProvider);
+
+      const call = (server.tool as jest.Mock).mock.calls.find(
+        ([toolName]) => toolName === "wit_get_work_items_batch_by_ids"
+      );
+      if (!call) throw new Error("wit_get_work_items_batch_by_ids tool not registered");
+      const [, , , handler] = call;
+
+      const mockBatchResult = [
+        {
+          id: 1234,
+          fields: { "System.Title": "With parent" },
+          relations: [
+            {
+              rel: "System.LinkTypes.Hierarchy-Reverse",
+              url: "https://dev.azure.com/org/_apis/wit/workItems/1000",
+            },
+          ],
+        },
+        {
+          id: 1236,
+          fields: { "System.Title": "No parent" },
+          relations: [],
+        },
+        {
+          id: 1237,
+          fields: { "System.Title": "No relations" },
+        },
+      ];
+
+      (mockWorkItemTrackingApi.getWorkItemsBatch as jest.Mock).mockResolvedValue(mockBatchResult);
+
+      const params = { ids: [1234, 1236, 1237], project: "TestProject" };
+      const result = await handler(params);
+      const parsed = JSON.parse(result.content[0].text);
+
+      expect(parsed).toHaveLength(3);
+      expect(parsed[0].parentId).toBe(1000);
+      expect(parsed[1].parentId).toBeNull();
+      expect(parsed[2].parentId).toBeNull();
+    });
+
+    it("should handle null API response gracefully", async () => {
+      configureWorkItemTools(server, tokenProvider, connectionProvider);
+
+      const call = (server.tool as jest.Mock).mock.calls.find(
+        ([toolName]) => toolName === "wit_get_work_items_batch_by_ids"
+      );
+      if (!call) throw new Error("wit_get_work_items_batch_by_ids tool not registered");
+      const [, , , handler] = call;
+
+      (mockWorkItemTrackingApi.getWorkItemsBatch as jest.Mock).mockResolvedValue(null);
+
+      const params = { ids: [1234], project: "TestProject" };
+      const result = await handler(params);
+      const parsed = JSON.parse(result.content[0].text);
+
+      expect(parsed).toEqual([]);
     });
   });
 
