@@ -55,6 +55,60 @@ function getLinkTypeFromName(name: string) {
   }
 }
 
+interface WorkItemRelation {
+  rel?: string;
+  url?: string;
+  attributes?: Record<string, unknown>;
+}
+
+function getParentId(relations: WorkItemRelation[] | undefined): number | undefined {
+  if (!relations || !Array.isArray(relations)) {
+    return undefined;
+  }
+  const parentRelation = relations.find(
+    (r) => r.rel === "System.LinkTypes.Hierarchy-Reverse"
+  );
+  if (!parentRelation?.url) {
+    return undefined;
+  }
+  const idStr = parentRelation.url.split("/").pop();
+  if (!idStr) {
+    return undefined;
+  }
+  const id = parseInt(idStr, 10);
+  return isNaN(id) ? undefined : id;
+}
+
+interface FormattedWorkItem {
+  id: number | undefined;
+  type: string | undefined;
+  title: string | undefined;
+  state: string | undefined;
+  parentId: number | undefined;
+  tags: string | undefined;
+  url: string | undefined;
+}
+
+function formatWorkItem(workItem: {
+  id?: number;
+  fields?: Record<string, unknown>;
+  relations?: WorkItemRelation[];
+  url?: string;
+}): FormattedWorkItem {
+  const parentId =
+    getParentId(workItem.relations) ??
+    (workItem.fields?.["System.Parent"] as number | undefined);
+  return {
+    id: workItem.id,
+    type: workItem.fields?.["System.WorkItemType"] as string | undefined,
+    title: workItem.fields?.["System.Title"] as string | undefined,
+    state: workItem.fields?.["System.State"] as string | undefined,
+    parentId,
+    tags: workItem.fields?.["System.Tags"] as string | undefined,
+    url: workItem.url,
+  };
+}
+
 function configureWorkItemTools(
   server: McpServer,
   tokenProvider: () => Promise<AccessToken>,
@@ -138,14 +192,23 @@ function configureWorkItemTools(
       ids: z.array(z.number()).describe("The IDs of the work items to retrieve.")
     },
     async ({ project, ids }) => {
-      const connection = await connectionProvider();
-      const workItemApi = await connection.getWorkItemTrackingApi();
-      const fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"];
-      const workitems = await workItemApi.getWorkItemsBatch({ids, fields}, project);
+      try {
+        const connection = await connectionProvider();
+        const workItemApi = await connection.getWorkItemTrackingApi();
+        const fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State", "System.Parent", "System.Tags"];
+        const workitems = await workItemApi.getWorkItemsBatch({ids, fields}, project);
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(workitems, null, 2) }],
-      };
+        return {
+          content: [{ type: "text", text: JSON.stringify(workitems, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+        console.error(`[workitems] Error in wit_get_work_items_batch_by_ids | ids=${JSON.stringify(ids)}, project=${project}, error=${errorMessage}`);
+        return {
+          content: [{ type: "text", text: `Error retrieving work items in batch: ${errorMessage}` }],
+          isError: true,
+        };
+      }
     }
   );
   
@@ -755,4 +818,5 @@ function configureWorkItemTools(
   );
 }
 
-export { WORKITEM_TOOLS, configureWorkItemTools };
+export { WORKITEM_TOOLS, configureWorkItemTools, getParentId, formatWorkItem };
+export type { WorkItemRelation, FormattedWorkItem };
