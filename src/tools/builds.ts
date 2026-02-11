@@ -65,31 +65,44 @@ function configureBuildTools(
       processType,
       yamlFilename,
     }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const buildDefinitions = await buildApi.getDefinitions(
-        project,
-        name,
-        repositoryId,
-        repositoryType,
-        queryOrder,
-        top,
-        continuationToken,
-        minMetricsTime,
-        definitionIds,
-        path,
-        builtAfter,
-        notBuiltAfter,
-        includeAllProperties,
-        includeLatestBuilds,
-        taskIdFilter,
-        processType,
-        yamlFilename
-      );
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const buildDefinitions = await buildApi.getDefinitions(
+          project,
+          name,
+          repositoryId,
+          repositoryType,
+          queryOrder,
+          top,
+          continuationToken,
+          minMetricsTime,
+          definitionIds,
+          path,
+          builtAfter,
+          notBuiltAfter,
+          includeAllProperties,
+          includeLatestBuilds,
+          taskIdFilter,
+          processType,
+          yamlFilename
+        );
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(buildDefinitions, null, 2) }],
-      };
+        if (!buildDefinitions) {
+          return { content: [{ type: "text", text: "No build definitions found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(buildDefinitions, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching build definitions: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
   
@@ -101,13 +114,26 @@ function configureBuildTools(
       definitionId: z.number().describe("ID of the build definition to get revisions for"),
     },
     async ({ project, definitionId }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const revisions = await buildApi.getDefinitionRevisions(project, definitionId);
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const revisions = await buildApi.getDefinitionRevisions(project, definitionId);
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(revisions, null, 2) }],
-      };
+        if (!revisions) {
+          return { content: [{ type: "text", text: "No definition revisions found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(revisions, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching definition revisions: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
  
@@ -160,35 +186,48 @@ function configureBuildTools(
       repositoryId,
       repositoryType,
     }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const builds = await buildApi.getBuilds(
-        project,
-        definitions,
-        queues,
-        buildNumber,
-        minTime,
-        maxTime,
-        requestedFor,
-        reasonFilter,
-        statusFilter,
-        resultFilter,
-        tagFilters,
-        properties,
-        top,
-        continuationToken,
-        maxBuildsPerDefinition,
-        deletedFilter,
-        queryOrder,
-        branchName,
-        buildIds,
-        repositoryId,
-        repositoryType
-      );
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const builds = await buildApi.getBuilds(
+          project,
+          definitions,
+          queues,
+          buildNumber,
+          minTime,
+          maxTime,
+          requestedFor,
+          reasonFilter,
+          statusFilter,
+          resultFilter,
+          tagFilters,
+          properties,
+          top,
+          continuationToken,
+          maxBuildsPerDefinition,
+          deletedFilter,
+          queryOrder,
+          branchName,
+          buildIds,
+          repositoryId,
+          repositoryType
+        );
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(builds, null, 2) }],
-      };
+        if (!builds) {
+          return { content: [{ type: "text", text: "No builds found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(builds, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching builds: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
   
@@ -200,13 +239,26 @@ function configureBuildTools(
       buildId: z.number().describe("ID of the build to get the log for"),
     },
     async ({ project, buildId }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const logs = await buildApi.getBuildLogs(project, buildId);
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const logs = await buildApi.getBuildLogs(project, buildId);
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(logs, null, 2) }],
-      };
+        if (!logs) {
+          return { content: [{ type: "text", text: "No build logs found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(logs, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching build logs: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
   
@@ -221,19 +273,32 @@ function configureBuildTools(
       endLine: z.number().optional().describe("Ending line number for the log content, defaults to the end of the log"),
     },
     async ({ project, buildId, logId, startLine, endLine }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const logLines = await buildApi.getBuildLogLines(
-        project,
-        buildId,
-        logId,
-        startLine,
-        endLine
-      );
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const logLines = await buildApi.getBuildLogLines(
+          project,
+          buildId,
+          logId,
+          startLine,
+          endLine
+        );
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(logLines, null, 2) }],
-      };
+        if (!logLines) {
+          return { content: [{ type: "text", text: "No log lines found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(logLines, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching build log lines: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
   
@@ -248,19 +313,32 @@ function configureBuildTools(
       includeSourceChange: z.boolean().optional().describe("Whether to include source changes in the results, defaults to false"),
     },
     async ({ project, buildId, continuationToken, top, includeSourceChange }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const changes = await buildApi.getBuildChanges(
-        project,
-        buildId,
-        continuationToken,
-        top,
-        includeSourceChange
-      );
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const changes = await buildApi.getBuildChanges(
+          project,
+          buildId,
+          continuationToken,
+          top,
+          includeSourceChange
+        );
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(changes, null, 2) }],
-      };
+        if (!changes) {
+          return { content: [{ type: "text", text: "No build changes found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(changes, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching build changes: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
 
@@ -273,13 +351,26 @@ function configureBuildTools(
       sourceBranch: z.string().optional().describe("Source branch to run the build from. If not provided, the default branch will be used."),
     },
     async ({ project, definitionId, sourceBranch }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const build = await buildApi.queueBuild({ definition: { id: definitionId }, sourceBranch }, project);
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const build = await buildApi.queueBuild({ definition: { id: definitionId }, sourceBranch }, project);
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(build, null, 2) }],
-      };
+        if (!build) {
+          return { content: [{ type: "text", text: "Failed to queue build" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(build, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error queuing build: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
 
@@ -291,13 +382,26 @@ function configureBuildTools(
       buildId: z.number().describe("ID of the build to get the status for"),
     },
     async ({ project, buildId }) => {
-      const connection = await connectionProvider();
-      const buildApi = await connection.getBuildApi();
-      const build = await buildApi.getBuildReport(project, buildId);
+      try {
+        const connection = await connectionProvider();
+        const buildApi = await connection.getBuildApi();
+        const build = await buildApi.getBuildReport(project, buildId);
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(build, null, 2) }],
-      };
+        if (!build) {
+          return { content: [{ type: "text", text: "No build status found" }], isError: true };
+        }
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(build, null, 2) }],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+
+        return {
+          content: [{ type: "text", text: `Error fetching build status: ${errorMessage}` }],
+          isError: true
+        };
+      }
     }
   );
 }
