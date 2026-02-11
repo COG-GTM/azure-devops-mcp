@@ -33,6 +33,8 @@ module.exports = {
 
   moduleNameMapper: {
     '^(.+)/version\\.js$': '$1/version.ts',
-    '^(.+)/utils\\.js$': '$1/utils.ts'
+    '^(.+)/utils\\.js$': '$1/utils.ts',
+    '^(.+)/prompts\\.js$': '$1/prompts.ts',
+    '^(.+)/tools\\.js$': '$1/tools.ts'
   }
 };
