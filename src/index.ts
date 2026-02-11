@@ -25,6 +25,22 @@ async function getAzureDevOpsToken(): Promise<AccessToken> {
   process.env.AZURE_TOKEN_CREDENTIALS = "dev";
   const credential = new DefaultAzureCredential(); // CodeQL [SM05138] resolved by explicitly setting AZURE_TOKEN_CREDENTIALS
   const token = await credential.getToken("499b84ac-1321-427f-aa17-267ca6975798/.default");
+  if (!token) {
+    const err = new Error(
+      "Failed to acquire Azure DevOps token. The credential may be expired or invalid. " +
+      "Please re-authenticate using 'az login'."
+    );
+    console.error(
+      JSON.stringify({
+        level: "error",
+        message: "Token acquisition failed",
+        service: "auth-service",
+        operation: "getAzureDevOpsToken",
+        timestamp: new Date().toISOString(),
+      })
+    );
+    throw err;
+  }
   return token;
 }
 
