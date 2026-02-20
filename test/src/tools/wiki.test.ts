@@ -13,6 +13,33 @@ interface WikiApiMock {
   getPageText: jest.Mock;
 }
 
+function createDataMockStream(data: string) {
+  return {
+    setEncoding: jest.fn(),
+    on: function (event: string, cb: (chunk?: unknown) => void) {
+      if (event === "data") {
+        setImmediate(() => cb(data));
+      }
+      if (event === "end") {
+        setImmediate(() => cb());
+      }
+      return this;
+    }
+  };
+}
+
+function createErrorMockStream(errorMessage: string) {
+  return {
+    setEncoding: jest.fn(),
+    on: function (event: string, cb: (error?: Error) => void) {
+      if (event === "error") {
+        setImmediate(() => cb(new Error(errorMessage)));
+      }
+      return this;
+    }
+  };
+}
+
 describe("configureWikiTools", () => {
   let server: McpServer;
   let tokenProvider: TokenProviderMock;
@@ -269,19 +296,7 @@ describe("configureWikiTools", () => {
       if (!call) throw new Error("wiki_get_page_content tool not registered");
       const [, , , handler] = call;
 
-      // Mock a stream-like object for getPageText
-      const mockStream = {
-        setEncoding: jest.fn(),
-        on: function (event: string, cb: (chunk?: unknown) => void) {
-          if (event === "data") {
-            setImmediate(() => cb("mock page text"));
-          }
-          if (event === "end") {
-            setImmediate(() => cb());
-          }
-          return this;
-        }
-      };
+      const mockStream = createDataMockStream("mock page text");
       mockWikiApi.getPageText.mockResolvedValue(mockStream as unknown);
 
       const params = {
@@ -359,16 +374,7 @@ describe("configureWikiTools", () => {
       if (!call) throw new Error("wiki_get_page_content tool not registered");
       const [, , , handler] = call;
 
-      // Mock a stream that emits an error
-      const mockStream = {
-        setEncoding: jest.fn(),
-        on: function (event: string, cb: (error?: Error) => void) {
-          if (event === "error") {
-            setImmediate(() => cb(new Error("Stream read error")));
-          }
-          return this;
-        }
-      };
+      const mockStream = createErrorMockStream("Stream read error");
       mockWikiApi.getPageText.mockResolvedValue(mockStream as unknown);
 
       const params = {
