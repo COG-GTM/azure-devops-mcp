@@ -948,7 +948,24 @@ describe("configureWorkItemTools", () => {
   });
 
   describe("formatWorkItem", () => {
-    it("should format work item with parent relation", () => {
+    it("should prefer System.Parent field over relations for parentId", () => {
+      const workItem = {
+        id: 1236,
+        fields: { "System.Title": "Test Task", "System.Parent": 200 },
+        relations: [
+          {
+            rel: "System.LinkTypes.Hierarchy-Reverse",
+            url: "https://dev.azure.com/org/_apis/wit/workItems/100",
+          },
+        ],
+        url: "https://dev.azure.com/org/_apis/wit/workItems/1236",
+      };
+      const result = formatWorkItem(workItem);
+      expect(result.parentId).toBe(200);
+      expect(result.id).toBe(1236);
+    });
+
+    it("should fall back to relations when System.Parent is absent", () => {
       const workItem = {
         id: 1236,
         fields: { "System.Title": "Test Task" },
@@ -962,10 +979,9 @@ describe("configureWorkItemTools", () => {
       };
       const result = formatWorkItem(workItem);
       expect(result.parentId).toBe(100);
-      expect(result.id).toBe(1236);
     });
 
-    it("should format work item without relations (null parentId)", () => {
+    it("should format work item without relations or System.Parent (null parentId)", () => {
       const workItem = {
         id: 1236,
         fields: { "System.Title": "Orphan Task" },
@@ -985,6 +1001,16 @@ describe("configureWorkItemTools", () => {
       };
       const result = formatWorkItem(workItem);
       expect(result.parentId).toBeNull();
+    });
+
+    it("should read parentId from System.Parent field (typical batch response)", () => {
+      const workItem = {
+        id: 1236,
+        fields: { "System.Title": "Has Parent", "System.Parent": 42 },
+        url: "https://dev.azure.com/org/_apis/wit/workItems/1236",
+      };
+      const result = formatWorkItem(workItem);
+      expect(result.parentId).toBe(42);
     });
   });
 
@@ -1021,13 +1047,7 @@ describe("configureWorkItemTools", () => {
       const mixedWorkItems = [
         {
           id: 1234,
-          fields: { "System.Title": "Has Parent" },
-          relations: [
-            {
-              rel: "System.LinkTypes.Hierarchy-Reverse",
-              url: "https://dev.azure.com/org/_apis/wit/workItems/100",
-            },
-          ],
+          fields: { "System.Title": "Has Parent", "System.Parent": 100 },
           url: "https://dev.azure.com/org/_apis/wit/workItems/1234",
         },
         {

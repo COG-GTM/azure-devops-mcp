@@ -72,11 +72,11 @@ function getParentId(relations: WorkItemRelation[] | undefined): number | undefi
 }
 
 function formatWorkItem(workItem: { id?: number; fields?: Record<string, unknown>; relations?: WorkItemRelation[]; url?: string }): Record<string, unknown> {
-  const parentId = getParentId(workItem.relations);
+  const parentId = workItem.fields?.["System.Parent"] ?? getParentId(workItem.relations) ?? null;
   return {
     id: workItem.id,
     fields: workItem.fields,
-    parentId: parentId ?? null,
+    parentId,
     url: workItem.url,
   };
 }
